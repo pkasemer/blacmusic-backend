@@ -18,6 +18,28 @@ import (
 // ErrAccountBanned means an administrator suspended the account.
 var ErrAccountBanned = errors.New("this account has been suspended")
 
+// BannedError is ErrAccountBanned for an account the server has made sure of: the person proved it is theirs.
+type BannedError struct{ UserID string }
+
+func (e *BannedError) Error() string { return ErrAccountBanned.Error() }
+
+// Is makes errors.Is(err, ErrAccountBanned) hold.
+func (e *BannedError) Is(target error) bool { return target == ErrAccountBanned }
+
+// AppealLink gives a suspended account the private link where it can see why and ask for another look.
+type AppealLink func(ctx context.Context, userID string) string
+
+// refuseBanned answers 403 account_banned, with the link as error.details.appealUrl when there is one.
+func refuseBanned(ctx context.Context, w http.ResponseWriter, link AppealLink, userID string) {
+	if link != nil && userID != "" {
+		if u := link(ctx, userID); u != "" {
+			httpx.ErrorDetails(w, http.StatusForbidden, "account_banned", ErrAccountBanned.Error(), map[string]string{"appealUrl": u})
+			return
+		}
+	}
+	httpx.Error(w, http.StatusForbidden, "account_banned", ErrAccountBanned.Error())
+}
+
 // BanCheck says whether a user is banned.
 type BanCheck interface {
 	Banned(ctx context.Context, userID string) (bool, error)
@@ -28,6 +50,8 @@ type BanCheck interface {
 type BanCache struct {
 	pool *pgxpool.Pool
 	ttl  time.Duration
+	// Appeal makes the link a refusal carries (set by the server; may be nil).
+	Appeal AppealLink
 
 	mu sync.Mutex
 	m  map[string]banEntry
@@ -97,7 +121,11 @@ func RequireWith(tokens *TokenService, bans BanCheck) func(http.Handler) http.Ha
 				if err != nil {
 					slog.Error("ban check", "err", err)
 				} else if banned {
-					httpx.Error(w, http.StatusForbidden, "account_banned", ErrAccountBanned.Error())
+					var link AppealLink
+					if c, ok := bans.(*BanCache); ok {
+						link = c.Appeal
+					}
+					refuseBanned(r.Context(), w, link, id)
 					return
 				}
 			}

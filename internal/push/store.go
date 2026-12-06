@@ -161,7 +161,7 @@ func Enqueue(ctx context.Context, db DB, userID, category string, m Message, ded
 	var on bool
 	err := db.QueryRow(ctx, `
 		SELECT CASE $2 WHEN 'transfers' THEN COALESCE(ns.transfers, true) ELSE COALESCE(ns.releases, true) END
-		FROM users u LEFT JOIN notification_settings ns ON ns.user_id = u.id WHERE u.id = $1`, userID, category).Scan(&on)
+		FROM users u LEFT JOIN notification_settings ns ON ns.user_id = u.id WHERE u.id = $1 AND u.banned_at IS NULL`, userID, category).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !on) {
 		return 0, nil
 	}

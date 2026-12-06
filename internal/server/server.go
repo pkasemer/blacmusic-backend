@@ -15,6 +15,7 @@ import (
 
 	"github.com/blacmusic/backend/internal/account"
 	"github.com/blacmusic/backend/internal/admin"
+	"github.com/blacmusic/backend/internal/appeal"
 	"github.com/blacmusic/backend/internal/artist"
 	"github.com/blacmusic/backend/internal/auth"
 	"github.com/blacmusic/backend/internal/catalog"
@@ -26,6 +27,7 @@ import (
 	"github.com/blacmusic/backend/internal/image"
 	"github.com/blacmusic/backend/internal/importer"
 	"github.com/blacmusic/backend/internal/importopt"
+	"github.com/blacmusic/backend/internal/inquiry"
 	"github.com/blacmusic/backend/internal/legal"
 	"github.com/blacmusic/backend/internal/library"
 	"github.com/blacmusic/backend/internal/listening"
@@ -45,6 +47,7 @@ import (
 	"github.com/blacmusic/backend/internal/source"
 	"github.com/blacmusic/backend/internal/stats"
 	"github.com/blacmusic/backend/internal/storage"
+	"github.com/blacmusic/backend/internal/sweeper"
 	"github.com/blacmusic/backend/internal/transfer"
 	"github.com/blacmusic/backend/internal/upload"
 	"github.com/blacmusic/backend/internal/youtube"
@@ -150,6 +153,8 @@ func Handler(d Deps) http.Handler {
 	accountH := account.NewHandler(accounts)
 	searchLog := searchlog.New(context.Background(), d.Pool)
 	bans := auth.NewBanCache(d.Pool, 30*time.Second) // banned users are refused on every authenticated request
+	appeals := appeal.New(d.Pool, d.Cfg.JWTSecret, d.Cfg.PublicAPIURL)
+	bans.Appeal, authH.Appeal = appeals.URL, appeals.URL
 	adminH.Auth, adminH.Redis, adminH.PublicURL = authSvc, d.Redis, d.Cfg.PublicAPIURL
 	adminH.EditorialEmail = d.Cfg.EditorialOwnerEmail
 	adminH.Uploads = uploadH
@@ -167,8 +172,11 @@ func Handler(d Deps) http.Handler {
 	if lp, err := legal.New(d.Cfg.LegalOperator, d.Cfg.PublicAPIURL, d.Cfg.LegalEmail, d.Cfg.YoutubeAudioFetch); err != nil {
 		slog.Error("legal pages disabled", "err", err)
 	} else {
+		lp.Live, lp.FreeStorageGB = homeLive(d.Pool, showcaseStore), int(d.Cfg.FreeStorageBytes>>30)
 		r.Get("/", lp.Home)
+		r.Get("/fonts/{file}", lp.Font)
 		r.Get("/privacy", lp.Privacy)
+		r.Get("/appeal", lp.AppealPage)
 		r.Get("/terms", lp.Terms)
 	}
 
@@ -176,6 +184,15 @@ func Handler(d Deps) http.Handler {
 		// Avatars and cover art are public: apps load them with plain image
 		// requests. Ids are unguessable and the files are re-encoded JPEGs.
 		v1.Route("/media", imageH.ServeRoute)
+		// A suspended person, from the private link the app gave them.
+		appealLimit := ratelimit.Middleware(d.Redis, "appeal", 30, time.Hour)
+		v1.With(appealLimit).Post("/appeals/status", appeals.Status)
+		v1.With(appealLimit).Post("/appeals", appeals.Submit)
+		// The website's contact form, used without an account.
+		v1.With(ratelimit.Middleware(d.Redis, "inquiry", 10, time.Hour)).Post("/inquiries", inquiry.NewHandler(d.Pool).Submit)
+		sweeperH := sweeper.NewHandler(d.Pool, d.Cfg.PublicAPIURL)
+		v1.Get("/sweeper", sweeperH.Config)
+		v1.Get("/sweeper/{file}", sweeperH.Audio)
 
 		// Authenticated inside: an administrator's token or an import key, which opens nothing else.
 		v1.Route("/admin/imports", bulkH.Routes)
@@ -210,6 +227,7 @@ func Handler(d Deps) http.Handler {
 
 		v1.Group(func(priv chi.Router) {
 			priv.Use(auth.RequireWith(tokens, bans))
+			priv.Use(auth.PlatformSeen(d.Pool))     // iPhone or Android, as the app says
 			priv.Use(searchLog.Middleware)          // records what is searched (first page only, no user, no address)
 			priv.Use(artist.SuspendedGuard(d.Pool)) // a suspended artist can still listen, but not change anything in the studio
 			priv.Get("/me", authH.Me)
@@ -227,6 +245,9 @@ func Handler(d Deps) http.Handler {
 			listeningH := listening.NewHandler(d.Pool)
 			priv.Post("/me/listening-events", listeningH.Events)
 			priv.Get("/me/your-sound", listeningH.YourSound)
+			priv.Get("/me/taste-exclusions", listeningH.TasteExclusions)
+			priv.Put("/me/taste-exclusions/{trackId}", listeningH.ExcludeFromTaste)
+			priv.Delete("/me/taste-exclusions/{trackId}", listeningH.IncludeInTaste)
 			priv.Get("/onboarding/preferences", onboardingH.Get)
 			priv.Post("/onboarding/preferences", onboardingH.Save)
 			priv.Post("/onboarding/complete", onboardingH.Complete)

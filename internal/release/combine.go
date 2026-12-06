@@ -233,7 +233,8 @@ func (s *Store) AdminCombine(ctx context.Context, adminID string, in CombineInpu
 		return "", err
 	}
 	// the album takes the best featured place among those combined
-	if _, err := tx.Exec(ctx, `UPDATE albums SET featured_position = (SELECT min(featured_position) FROM albums WHERE id = ANY($1))
+	if _, err := tx.Exec(ctx, `UPDATE albums SET featured_at = (SELECT max(featured_at) FROM albums WHERE id = ANY($1)),
+		featured_position = (SELECT min(featured_position) FROM albums WHERE id = ANY($1))
 		WHERE id = $2`, in.ReleaseIDs, id); err != nil {
 		return "", err
 	}

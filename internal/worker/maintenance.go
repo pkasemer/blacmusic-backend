@@ -113,6 +113,10 @@ func (m *Maintenance) purgeSearches(ctx context.Context) {
 		return
 	}
 	m.lastPurge = time.Now()
+	// messages from the website are kept two years (privacy policy)
+	if _, err := m.pool.Exec(ctx, `DELETE FROM inquiries WHERE created_at < now() - interval '2 years'`); err != nil && ctx.Err() == nil {
+		slog.Error("purge old inquiries", "err", err)
+	}
 	tag, err := m.pool.Exec(ctx, `DELETE FROM search_queries WHERE at < now() - interval '180 days'`)
 	if err != nil {
 		if ctx.Err() == nil {

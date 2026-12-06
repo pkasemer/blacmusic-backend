@@ -53,7 +53,7 @@ func (h *Handler) setFeatured(w http.ResponseWriter, r *http.Request, on bool) {
 		if is == on {
 			return nil // already so: nothing to record
 		}
-		action, change := "release.unfeature", `UPDATE albums SET featured_position = NULL WHERE id = $1`
+		action, change := "release.unfeature", `UPDATE albums SET featured_position = NULL, featured_at = NULL WHERE id = $1`
 		if on {
 			switch {
 			case kind == "single":
@@ -63,7 +63,7 @@ func (h *Handler) setFeatured(w http.ResponseWriter, r *http.Request, on bool) {
 			case takenDown:
 				return fail4(http.StatusConflict, "taken_down", "this release was taken down: restore it first")
 			}
-			action, change = "release.feature", `UPDATE albums SET featured_position =
+			action, change = "release.feature", `UPDATE albums SET featured_at = now(), featured_position =
 				(SELECT COALESCE(max(featured_position), 0) + 1 FROM albums) WHERE id = $1`
 		}
 		if _, err := tx.Exec(ctx, change, id); err != nil {

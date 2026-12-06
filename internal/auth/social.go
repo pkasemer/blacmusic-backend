@@ -95,7 +95,7 @@ func (s *Service) SocialSignIn(ctx context.Context, c *identity.Claims, nameHint
 		return nil, err
 	}
 	if banned {
-		return nil, ErrAccountBanned
+		return nil, &BannedError{res.User.ID}
 	}
 	if res.User, err = s.Me(ctx, res.User.ID); err != nil {
 		return nil, err

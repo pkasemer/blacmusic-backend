@@ -6,13 +6,18 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/blacmusic/backend/internal/httpx"
 	"github.com/blacmusic/backend/internal/identity"
 )
 
 // Handler exposes the auth service over HTTP.
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// Appeal makes the link a refusal of a suspended account carries (set by the server; may be nil).
+	Appeal AppealLink
+}
 
 // NewHandler creates the HTTP handler.
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -48,6 +53,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	h.svc.noteJoin(r, u.ID)
 	httpx.JSON(w, http.StatusCreated, authResponse{User: u, TokenPair: pair})
 }
 
@@ -120,7 +126,14 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrInvalidCredentials):
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
 	case errors.Is(err, ErrAccountBanned):
-		httpx.Error(w, http.StatusForbidden, "account_banned", err.Error())
+		var who *BannedError
+		var id string
+		if errors.As(err, &who) {
+			id = who.UserID
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		refuseBanned(ctx, w, h.Appeal, id)
 	case errors.Is(err, ErrInvalidToken), errors.Is(err, identity.ErrInvalidToken):
 		httpx.Error(w, http.StatusUnauthorized, "invalid_token", "invalid or expired token")
 	case errors.Is(err, identity.ErrUnavailable):

@@ -119,6 +119,7 @@ func (h *Handler) buildGraph(ctx context.Context, userID string) (map[string]any
 		SELECT COALESCE(t.artist_id, ''), COALESCE(g.id, ''), sum(plays)::int, sum(finished)::int, sum(skipped)::int, sum(replays)::int,
 		       sum(likes)::int, sum(unlikes)::int, sum(adds)::int, sum(saved)::int
 		FROM did JOIN tracks t ON t.id = did.track_id LEFT JOIN tax_genres g ON lower(g.label) = lower(t.genre)
+		WHERE NOT EXISTS (SELECT 1 FROM taste_exclusions e WHERE e.user_id::text = $1 AND e.track_id = did.track_id)
 		GROUP BY t.id, g.id`, userID, graphDays)
 	if err != nil {
 		return nil, err

@@ -22,6 +22,7 @@ import (
 	"github.com/blacmusic/backend/internal/source/native"
 	podcastsrc "github.com/blacmusic/backend/internal/source/podcast"
 	"github.com/blacmusic/backend/internal/storage"
+	"github.com/blacmusic/backend/internal/sweeper"
 )
 
 func main() {
@@ -47,6 +48,9 @@ func run() error {
 	}
 	defer pool.Close()
 	if err := db.Migrate(ctx, pool); err != nil {
+		return err
+	}
+	if err := sweeper.Seed(ctx, pool); err != nil {
 		return err
 	}
 	go genre.Watch(ctx, pool, 30*time.Second) // the team manages the genres

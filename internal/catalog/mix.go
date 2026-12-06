@@ -74,11 +74,13 @@ func (h *Handler) Mix(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// the listener still gets a mix: songs of the same genre, as before the engine
 		slog.Error("mix: ranking, using the same genre", "err", err)
+		listener, _ := auth.UserID(ctx)
 		// every artist's first pick comes before anyone's second, so one artist does not fill the mix
 		tracks, err = h.queryTracks(ctx,
 			publicNativeTrack+` AND $1 <> '' AND lower(COALESCE(NULLIF(t.genre, ''), al.genre)) = lower($1) AND NOT (t.id = ANY($2))
-			AND NOT EXISTS (SELECT 1 FROM rec_blocked_tracks b WHERE b.track_id = t.id)`,
-			[]any{genre, exclude}, "row_number() OVER (PARTITION BY t.artist_id ORDER BY random()), random()", in.Limit, 0)
+			AND NOT EXISTS (SELECT 1 FROM rec_blocked_tracks b WHERE b.track_id = t.id)
+			AND NOT EXISTS (SELECT 1 FROM taste_exclusions e WHERE e.user_id::text = $3 AND e.track_id = t.id)`,
+			[]any{genre, exclude, listener}, "row_number() OVER (PARTITION BY t.artist_id ORDER BY random()), random()", in.Limit, 0)
 	}
 	if err != nil {
 		internalError(w, "mix", err)

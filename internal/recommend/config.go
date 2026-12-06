@@ -1,14 +1,15 @@
 // Package recommend is Blac's hybrid recommendation engine. It ranks songs from what a listener said (onboarding),
 // what they did (listening, likes, saves, playlists, follows), what the catalogue says about each song (verified
-// metadata and genre) and how songs are doing with listeners as a whole. It does not use what similar listeners did
-// (no collaborative filtering) or anything computed from the audio.
+// metadata and genre), each song's tempo (estimated from its audio, or set by the team) and how songs are doing with
+// listeners as a whole. It does not use what similar listeners did (no collaborative filtering) or compare how songs
+// sound beyond their tempo.
 //
 // Every number that shapes a ranking is in this file. Change them together with Version, so that what was suggested
 // by one set of numbers can be told from another's.
 package recommend
 
 // Version is stored with everything suggested.
-const Version = "hybrid-1"
+const Version = "hybrid-2"
 
 // The discovery modes a listener can choose.
 const (
@@ -24,6 +25,7 @@ const (
 	wLanguage   = 0.20
 	wRegion     = 0.07
 	wSound      = 0.05
+	wTempo      = 0.04
 	wPopularity = 0.08
 	// for a listener nothing is known about, what others play is most of what there is to go on
 	wPopularityNewcomer = 0.25
@@ -104,14 +106,27 @@ var genreFamilies = [][]string{
 // How like the starting song of a mix another song is. The parts add up to 1.
 const (
 	simArtist   = 0.25
-	simGenre    = 0.35
+	simGenre    = 0.30
 	simLanguage = 0.20
 	simCulture  = 0.05
 	simRegion   = 0.05
-	simSound    = 0.10
+	simSound    = 0.07
+	simTempo    = 0.08
 	// mixSeedShare of a mix's ranking is likeness to the starting song; the rest is the listener.
 	mixSeedShare = 0.55
 )
+
+// Tempo. Two speeds are compared as a ratio, in octaves (1 is double). Within tempoNear (about 4%) they are the
+// same, beyond tempoFar (about 16%) they have nothing in common. One speed at half or double the other counts for
+// tempoOctaveShare of that: the beat can often be counted either way, and the estimate cannot tell which.
+const (
+	tempoNear        = 0.06
+	tempoFar         = 0.22
+	tempoOctaveShare = 0.8
+)
+
+// MinTempoConfidence is how clear an estimated tempo has to be to count. A song below it ranks as one without.
+const MinTempoConfidence = 0.35
 
 // List shape.
 const (

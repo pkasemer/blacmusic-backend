@@ -104,6 +104,8 @@ func (h *Handler) Routes(r chi.Router) {
 	h.featuredRoutes(r)
 	h.featuredArtistRoutes(r)
 	h.lyricsRoutes(r)
+	h.sweeperRoutes(r)
+	h.inquiryRoutes(r)
 	if h.Playback != nil {
 		r.Get("/tracks/{id}/playback", h.Playback)
 	}

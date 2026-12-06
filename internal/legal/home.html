@@ -1,25 +1,449 @@
-<h1>Blac Music</h1>
-<p class="meta">Music and podcasts, with a focus on artists from Uganda</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blac Music</title>
+<meta name="description" content="Blac Music is a home for Ugandan music: stream music and podcasts, discover artists in your languages, and publish your own releases.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Blac Music: your music, your culture, your Uganda">
+<meta property="og:description" content="Stream Ugandan music and podcasts, and publish your own.">
+<meta property="og:url" content="{{.SiteURL}}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 500' fill='%23bb88ff'%3E%3Cellipse cx='153' cy='123' rx='164' ry='84' transform='rotate(-33 153 123)'/%3E%3Cellipse cx='403' cy='245' rx='170' ry='87' transform='rotate(79 403 245)'/%3E%3Cellipse cx='188' cy='390' rx='170' ry='87' transform='rotate(23 188 390)'/%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/dmsans-700.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+/* The web side of the app's design language.
+   Colour: the logo purple on black, near-black and white. One accent, no decorative gradients.
+   Type: DM Sans only, sentence case, bold and tight for headings.
+   Shape: the three ovals. Covers are square (8px), artists are circles, the main action is a pill, others 12px.
+   Where there is no picture, the ovals are the picture. */
+@font-face{font-family:"DM Sans";src:url(/fonts/dmsans-400.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"DM Sans";src:url(/fonts/dmsans-600.ttf) format("truetype");font-weight:600;font-display:swap}
+@font-face{font-family:"DM Sans";src:url(/fonts/dmsans-700.ttf) format("truetype");font-weight:700;font-display:swap}
+@font-face{font-family:"DM Sans";src:url(/fonts/dmsans-800.ttf) format("truetype");font-weight:800;font-display:swap}
+:root{--purple:#bb88ff;--deep:#7b3fe4;--black:#000;--ink:#121212;--surface:#181818;--raised:#282828;--line-dark:#2a2a2a;--line:#e7e7e7;--grey:#b3b3b3;--quiet:#717171;--white:#fff;--edge:clamp(20px,5vw,72px)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--white);color:var(--ink);font:400 17px/1.55 "DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+a:focus-visible{outline:3px solid var(--purple);outline-offset:3px}
+.wrap{max-width:1280px;margin:0 auto;padding-left:var(--edge);padding-right:var(--edge)}
+.black{background:var(--black);color:var(--white)}
+.ink{background:var(--ink);color:var(--white)}
+.purple{background:var(--purple);color:var(--ink)}
+section[id],div[id]{scroll-margin-top:12px}
 
-<p>Blac Music is a streaming app where you can listen to music and podcasts, build playlists and follow your favourite artists, and where artists can publish their own music for anyone to hear.</p>
+h1,h2,h3,.say{font-weight:700;letter-spacing:-.032em;line-height:1.02;text-wrap:balance}
+h1{font-size:clamp(3rem,6.6vw,5.9rem)}
+h2{font-size:clamp(2.3rem,4.6vw,4rem)}
+h3{font-size:1.4rem;letter-spacing:-.018em;line-height:1.2}
+p{max-width:34em}
+.big{font-size:clamp(1.15rem,1.6vw,1.35rem);line-height:1.45}
+.black .big,.ink .big{color:var(--grey)}
+.label{font-size:.72rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--deep);margin-bottom:16px}
+.black .label,.ink .label{color:var(--purple)}
+.purple .label{color:var(--ink)}
 
-<h2>For listeners</h2>
-<ul>
-<li>Stream tracks and albums, at a quality that suits your connection.</li>
-<li>Save tracks, albums, artists and playlists to your library, and make your own playlists.</li>
-<li>Subscribe to podcasts and pick up where you stopped.</li>
-<li>Sign in with your email, Apple or Google.</li>
-</ul>
+.pill,.line{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 30px;font-weight:700;font-size:1rem;text-decoration:none;white-space:nowrap;transition:opacity .15s,border-color .15s}
+.pill{border-radius:999px;background:var(--purple);color:var(--ink)}
+.pill:hover{opacity:.86}
+.purple .pill{background:var(--ink);color:var(--white)}
+.line{border-radius:12px;border:1px solid rgba(255,255,255,.38);color:var(--white)}
+.line:hover{border-color:var(--purple)}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:36px}
 
-<h2>For artists</h2>
-<ul>
-<li>Create an artist profile and upload your songs, albums and cover art. Schedule a release for the day you choose.</li>
-<li>Optionally connect your YouTube channel so Blac Music can list your songs and prepare your releases for you. {{if .AudioFetch}}We read information about your videos using read-only access, and, if you ask for it, we import the audio of the songs you pick from your own channel; you can always upload your own files instead, and disconnect at any time.{{else}}We only read information about your videos, using read-only access; you upload the audio yourself, and you can disconnect at any time.{{end}}</li>
-<li>You keep the rights to your music, and you can remove it whenever you like.</li>
-</ul>
+header .wrap{display:flex;align-items:center;gap:32px;padding-top:20px;padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:1.25rem;letter-spacing:-.015em;text-decoration:none;white-space:nowrap}
+.brand svg{width:28px;height:28px;fill:var(--purple)}
+.brand em,.sign em{font-style:normal;color:#9a9a9a}
+header nav{margin-left:auto;display:flex;align-items:center;gap:30px;font-weight:600;font-size:.94rem}
+header nav a{text-decoration:none;color:var(--grey)}
+header nav a:not(.pill):hover{color:var(--white)}
+header nav a.pill{color:var(--ink);min-height:42px;padding:0 22px;font-size:.92rem}
+header nav a.line{color:var(--white);min-height:42px;padding:0 18px;font-size:.92rem;margin-right:-18px}
 
-<h2>Your data</h2>
-<p>We use the information you give us, including what we receive from Apple, Google or YouTube when you choose to use them, only to run the service for you. We do not sell your data. Read the details in our <a href="/privacy">Privacy Policy</a> and the rules for using Blac Music in our <a href="/terms">Terms of Service</a>.</p>
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding-top:clamp(28px,5vw,72px);padding-bottom:clamp(64px,8vw,112px)}
+.hero .big{margin-top:28px}
+.petals{width:100%;max-width:520px;justify-self:end;overflow:visible}
+.petals .p{fill:var(--purple)}
+.petals g{animation:gather 1s cubic-bezier(.2,.8,.2,1) both}
+.petals g:nth-of-type(1){--x:-48px;--y:-36px}
+.petals g:nth-of-type(2){--x:56px;--y:0px}
+.petals g:nth-of-type(3){--x:-36px;--y:50px}
+@keyframes gather{from{transform:translate(var(--x),var(--y))}to{transform:none}}
 
-<h2>Get the app</h2>
-<p>The Blac Music app is coming to the App Store and Google Play.{{if .Email}} Questions? Write to <a href="mailto:{{.Email}}">{{.Email}}</a>.{{end}}</p>
+.part{padding-top:clamp(72px,9vw,128px);padding-bottom:clamp(72px,9vw,128px)}
+.open{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:end;margin-bottom:clamp(40px,5vw,72px)}
+.rows{border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:baseline;padding:26px 0;border-bottom:1px solid var(--line)}
+.row p{color:var(--quiet)}
+.ink .rows,.ink .row{border-color:var(--line-dark)}
+.ink .row p{color:var(--grey)}
+
+.shelf{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:16px;margin-bottom:clamp(40px,5vw,64px)}
+.item{flex:0 0 clamp(150px,17vw,210px);scroll-snap-align:start;text-decoration:none}
+.item span{display:block;aspect-ratio:1;overflow:hidden;border-radius:8px;background:var(--raised)}
+.item.artist span{border-radius:50%}
+.item img{width:100%;height:100%;object-fit:cover;display:block}
+.item b{display:block;margin-top:12px;font-weight:600;line-height:1.3}
+.item small{display:block;font-size:.82rem;font-weight:500;color:var(--quiet);line-height:1.35}
+.item.artist{text-align:center}
+
+.specimen{background:var(--black);color:var(--white)}
+.specimen .wrap{padding-top:clamp(72px,9vw,128px);padding-bottom:clamp(72px,9vw,128px)}
+.specimen .say{font-size:clamp(3.2rem,11vw,10rem)}
+.specimen .gloss{font-size:clamp(1.5rem,3.6vw,3rem);font-weight:400;letter-spacing:-.02em;color:var(--purple);margin-top:8px}
+.specimen .after{margin-top:32px;color:var(--grey)}
+
+.way{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:clamp(56px,7vw,88px);list-style:none}
+.way svg{width:100%;max-width:180px;aspect-ratio:1;display:block;border-radius:8px;margin-bottom:20px}
+.way h3{margin-bottom:8px}
+.way p{color:var(--grey);font-size:.98rem}
+
+.tongues{list-style:none;display:flex;flex-wrap:wrap;gap:10px}
+.tongues li{border-radius:999px;border:1.5px solid var(--ink);padding:.28em .85em;font-weight:700;letter-spacing:-.02em;font-size:clamp(1.15rem,2.4vw,2rem)}
+.tongues li:nth-child(4n+1){background:var(--ink);color:var(--white)}
+.where{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;margin-top:clamp(40px,5vw,64px);padding-top:28px;border-top:1px solid rgba(18,18,18,.35)}
+
+.next .row{grid-template-columns:1.15fr .6fr .25fr;align-items:center}
+.tag{justify-self:end;white-space:nowrap;font-size:.82rem;font-weight:600;background:#f3f3f3;border-radius:999px;padding:7px 15px;text-decoration:none}
+a.tag{background:var(--purple)}
+.fine{margin-top:28px}
+.fine a,.data a{color:var(--deep);text-underline-offset:3px}
+
+.role{align-items:start;padding:36px 0}
+.black .rows,.black .row{border-color:var(--line-dark)}
+.role h3{font-size:clamp(1.5rem,2.6vw,2.1rem);margin-bottom:12px}
+.black .role .about,.black .role li,.how{color:var(--grey)}
+.role ul{list-style:none;margin-bottom:24px}
+.role li{position:relative;padding:5px 0 5px 26px}
+.role li::before{content:"";position:absolute;left:0;top:.85em;width:13px;height:7px;border-radius:50%;background:var(--purple);transform:rotate(-33deg)}
+.role .pill{min-height:48px}
+.how{margin-top:28px}
+
+.contact{display:grid;grid-template-columns:.8fr 1.2fr;gap:clamp(32px,6vw,96px);align-items:start}
+.contact .big{margin-top:18px}
+#inquiry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;min-width:0}
+#inquiry .full{grid-column:1/-1;max-width:none}
+#inquiry label{display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:.9rem;min-width:0}
+#inquiry label em{font-style:normal;font-weight:400;color:var(--quiet)}
+#inquiry input,#inquiry select,#inquiry textarea{width:100%;font:400 1rem "DM Sans",sans-serif;color:var(--ink);background:var(--white);border:1px solid #d4d4d4;border-radius:12px;padding:0 14px;height:52px}
+#inquiry textarea{height:auto;padding:14px;resize:vertical}
+#inquiry :is(input,select,textarea):focus{outline:2px solid var(--deep);outline-offset:1px;border-color:transparent}
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
+button.pill{border:0;font-family:inherit;cursor:pointer}
+button.pill:disabled{opacity:.5;cursor:default}
+#result{font-weight:600}
+#result.bad{color:#d92d45}
+.hint,.small{font-size:.88rem;color:var(--quiet)}
+.small a{color:var(--deep)}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+#inquiry [hidden]{display:none}
+
+.count{padding-bottom:clamp(72px,9vw,128px)}
+.count .say{font-size:clamp(2.1rem,4.8vw,4.2rem);line-height:1.12;max-width:15em}
+.count b{font-weight:800;color:var(--deep);font-variant-numeric:tabular-nums}
+
+.two{display:grid;grid-template-columns:1fr 1fr}
+.two>div{padding:clamp(56px,7vw,104px) var(--edge);display:flex;flex-direction:column;align-items:flex-start}
+.two h2{margin-bottom:20px;font-size:clamp(2.1rem,3.8vw,3.3rem)}
+.two .acts{margin-top:auto;padding-top:36px}
+
+.data{padding-top:56px;padding-bottom:56px;font-size:.94rem;color:var(--quiet)}
+.data .row{border:0;padding:0}
+.data h3{font-size:1.1rem;color:var(--ink)}
+.data p+p{margin-top:12px}
+
+footer .wrap{padding-top:80px;padding-bottom:36px}
+.sign{display:flex;align-items:center;gap:.24em;font-size:clamp(2.7rem,11.4vw,9.4rem);font-weight:700;letter-spacing:-.045em;line-height:1;white-space:nowrap;max-width:none}
+.sign svg{width:.82em;height:.82em;fill:var(--purple);flex:none}
+.foot{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:48px;padding-top:22px;border-top:1px solid var(--line-dark);font-size:.9rem;color:var(--grey)}
+.foot a{text-decoration:none}.foot a:hover{color:var(--white)}
+.foot span{margin-left:auto;color:#727272}
+
+@media (max-width:900px){
+ body{font-size:16px}
+ header nav a:not(.pill):not(.line){display:none}
+ header .wrap{gap:12px}
+ header nav{gap:8px}
+ header nav a.line{margin-right:0;padding:0 12px;font-size:.85rem}
+ header nav a.pill{padding:0 14px;font-size:.85rem}
+ .brand{font-size:1.05rem;gap:7px}
+ .brand svg{width:23px;height:23px}
+ .hero .wrap{grid-template-columns:1fr;gap:28px}
+ .petals{order:-1;justify-self:start;width:48%;max-width:230px}
+ .open,.row,.where,.next .row,.contact{grid-template-columns:minmax(0,1fr);gap:10px}
+ .contact{gap:32px}
+ .tag{justify-self:start}
+ .way,.two{grid-template-columns:1fr}
+ .way li{display:grid;grid-template-columns:96px 1fr;gap:4px 18px;align-items:center}
+ .way svg{grid-row:span 2;margin:0}
+ .two{gap:0}
+ .foot span{margin-left:0;width:100%}
+ #inquiry{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 500 500"><ellipse cx="153.3" cy="122.5" rx="164.1" ry="83.7" transform="rotate(-32.8 153.3 122.5)"/><ellipse cx="402.5" cy="245.1" rx="169.9" ry="86.7" transform="rotate(78.7 402.5 245.1)"/><ellipse cx="187.9" cy="390.2" rx="169.9" ry="86.7" transform="rotate(23.3 187.9 390.2)"/></symbol></svg>
+
+<header class="black">
+ <div class="wrap">
+  <a class="brand" href="#top"><svg aria-hidden="true"><use href="#mark"/></svg><span>Blac <em>Music</em></span></a>
+  <nav aria-label="Sections"><a href="#listen">Listen</a><a href="#artists">Artists</a><a href="#languages">Languages</a><a href="#next">What&rsquo;s next</a><a href="#contact">Contact</a><a class="line" href="#careers">Careers</a><a class="pill" href="#get">Get the app</a></nav>
+ </div>
+</header>
+
+<main id="top">
+
+<section class="black hero">
+ <div class="wrap">
+  <div>
+   <h1>Your music.<br>Your culture.<br>Your Uganda.</h1>
+   <p class="big">Discover the sounds, artists and stories that bring Uganda together. Stream music and podcasts, or publish your own.</p>
+   <div class="acts"><a class="pill" href="#get">Start listening</a><a class="line" href="#artists">Publish your music</a></div>
+  </div>
+  <svg class="petals" viewBox="0 0 500 500" role="img" aria-label="The Blac Music mark: three ovals">
+   <clipPath id="a"><ellipse cx="153.3" cy="122.5" rx="164.1" ry="83.7" transform="rotate(-32.8 153.3 122.5)"/></clipPath>
+   <clipPath id="b"><ellipse cx="402.5" cy="245.1" rx="169.9" ry="86.7" transform="rotate(78.7 402.5 245.1)"/></clipPath>
+   <clipPath id="c"><ellipse cx="187.9" cy="390.2" rx="169.9" ry="86.7" transform="rotate(23.3 187.9 390.2)"/></clipPath>
+   <g><ellipse class="p" cx="153.3" cy="122.5" rx="164.1" ry="83.7" transform="rotate(-32.8 153.3 122.5)"/>{{with index .Petals 0}}<image href="{{.}}" x="9" y="9" width="290" height="228" preserveAspectRatio="xMidYMid slice" clip-path="url(#a)"/>{{end}}</g>
+   <g><ellipse class="p" cx="402.5" cy="245.1" rx="169.9" ry="86.7" transform="rotate(78.7 402.5 245.1)"/>{{with index .Petals 1}}<image href="{{.}}" x="311" y="77" width="184" height="337" preserveAspectRatio="xMidYMid slice" clip-path="url(#b)"/>{{end}}</g>
+   <g><ellipse class="p" cx="187.9" cy="390.2" rx="169.9" ry="86.7" transform="rotate(23.3 187.9 390.2)"/>{{with index .Petals 2}}<image href="{{.}}" x="27" y="285" width="322" height="211" preserveAspectRatio="xMidYMid slice" clip-path="url(#c)"/>{{end}}</g>
+  </svg>
+ </div>
+</section>
+
+<section id="listen">
+ <div class="wrap part">
+  <div class="open">
+   <div><p class="label">Listen</p><h2>Picked by people.</h2></div>
+   <p class="big">Shaped by what you love, and made to be understood.</p>
+  </div>
+  {{if .Works}}<div class="shelf">{{range .Works}}
+   <a class="item{{if .Artist}} artist{{end}}" href="#get"><span><img src="{{.Image}}" alt="{{.Name}}" loading="lazy"></span><b>{{.Name}}</b><small>{{.Subtitle}}</small></a>{{end}}
+  </div>{{end}}
+  <div class="rows">
+   <div class="row"><h3>Featured by the team</h3><p>New picks lead, then every pick takes its turn. The artist line-up changes every day.</p></div>
+   <div class="row"><h3>Playlists with a point of view</h3><p>Editorial playlists from the team, your own, and a library for everything you save.</p></div>
+   <div class="row"><h3>A mix from any song</h3><p>Let autoplay carry on, and come back to &ldquo;Your sound&rdquo;, a playlist that keeps up with you.</p></div>
+   <div class="row"><h3>Podcasts</h3><p>Subscribe to shows and pick up exactly where you stopped.</p></div>
+   <div class="row"><h3>Easy on your data</h3><p>Three sound qualities, to match the music to your connection.</p></div>
+  </div>
+ </div>
+ <div class="specimen">
+  <div class="wrap">
+   <p class="label">Lyrics</p>
+   <p class="say" lang="lg">Webale nnyo.</p>
+   <p class="gloss">Thank you very much.</p>
+   <p class="after">Timed lyrics, with an English line under each one on songs that have a translation.</p>
+  </div>
+ </div>
+</section>
+
+<section class="ink" id="artists">
+ <div class="wrap part">
+  <div class="open">
+   <div><p class="label">For artists and labels</p><h2>Release it properly.</h2></div>
+   <p class="big">Publish from your own artist profile. You keep the rights to your music, and you can remove it whenever you like.</p>
+  </div>
+  <div class="rows">
+   <div class="row"><h3>Singles, EPs and albums</h3><p>Out now, or on the date you choose.</p></div>
+   <div class="row"><h3>The whole record</h3><p>Cover art, credits, featured artists and lyrics.</p></div>
+   <div class="row"><h3>Uploads that survive the network</h3><p>Large files carry on after a dropped connection.{{if .FreeGB}} You start with {{.FreeGB}} GB of storage, free.{{end}}</p></div>
+   <div class="row"><h3>Your numbers</h3><p>Plays and listeners for your own music.</p></div>
+  </div>
+  <ol class="way">
+   <li><svg viewBox="0 0 100 100" aria-hidden="true" style="background:#282828;fill:#bb88ff"><ellipse cx="34" cy="36" rx="21" ry="11" transform="rotate(-47 34 36)"/><ellipse cx="72" cy="52" rx="10" ry="22" transform="rotate(-22 72 52)"/><ellipse cx="40" cy="72" rx="22" ry="11" transform="rotate(13 40 72)"/></svg><h3>Upload</h3><p>Add your songs, artwork and credits in the app.</p></li>
+   <li><svg viewBox="0 0 100 100" aria-hidden="true" style="background:#3c2d52;fill:#bb88ff"><ellipse cx="34" cy="36" rx="21" ry="11" transform="rotate(-35 34 36)"/><ellipse cx="72" cy="52" rx="10" ry="22" transform="rotate(-10 72 52)"/><ellipse cx="40" cy="72" rx="22" ry="11" transform="rotate(25 40 72)"/></svg><h3>Review</h3><p>The team checks the release before it goes out.</p></li>
+   <li><svg viewBox="0 0 100 100" aria-hidden="true" style="background:#bb88ff;fill:#121212"><ellipse cx="34" cy="36" rx="21" ry="11" transform="rotate(-23 34 36)"/><ellipse cx="72" cy="52" rx="10" ry="22" transform="rotate(2 72 52)"/><ellipse cx="40" cy="72" rx="22" ry="11" transform="rotate(37 40 72)"/></svg><h3>Live</h3><p>Listeners can play it, save it and follow you.</p></li>
+  </ol>
+ </div>
+</section>
+
+<section class="purple" id="languages">
+ <div class="wrap part">
+  <div class="open">
+   <div><p class="label">Languages and regions</p><h2>In your language.</h2></div>
+   <p class="big">Choose the languages you love and the ones you understand.</p>
+  </div>
+  <ul class="tongues"><li>Luganda</li><li>Acholi</li><li>Runyankole</li><li>Lusoga</li><li>Ateso</li><li>Lango</li><li>Lugbara</li><li>Rutooro</li><li>Alur</li><li>Runyoro</li><li>Rukiga</li><li>Ngakarimojong</li><li>Lugwere</li><li>Ma&rsquo;di</li><li>Swahili</li><li>English</li></ul>
+  <div class="where">
+   <h3>Central, Western, Northern, Eastern, West Nile and Karamoja.</h3>
+   <p>A song&rsquo;s language, culture and region are only ever what a person entered. We never guess them from a name or a picture.</p>
+  </div>
+ </div>
+</section>
+
+<section class="next" id="next">
+ <div class="wrap part">
+  <div class="open">
+   <div><p class="label">Coming soon</p><h2>What&rsquo;s next.</h2></div>
+   <p class="big">Planned for artists and podcasters. Distribution beyond Blac Music is not available yet, and the services cannot be booked yet.</p>
+  </div>
+  <div class="rows">
+   <div class="row" id="distribute"><h3>International streaming services</h3><p>Taking releases from Blac Music to the world.</p><a class="tag" href="#contact" data-topic="distribution">Register interest</a></div>
+   <div class="row"><h3>Recording and mastering</h3><p>Studio sessions and a finished sound.</p><span class="tag">Coming soon</span></div>
+   <div class="row"><h3>Music videos and photography</h3><p>The picture that goes with the record.</p><span class="tag">Coming soon</span></div>
+   <div class="row"><h3>Podcast production and direction</h3><p>From the first idea to a show with a shape.</p><span class="tag">Coming soon</span></div>
+  </div>
+  <p class="fine">Need one of these? <a href="#contact" data-topic="production">Tell us about it</a>.</p>
+ </div>
+ {{if .Songs}}<div class="wrap count">
+  <p class="say">Today: <b>{{.Songs}}</b> songs from <b>{{.Artists}}</b> artists, across <b>{{.Releases}}</b> releases.</p>
+ </div>{{end}}
+</section>
+
+<section class="black" id="careers">
+ <div class="wrap part">
+  <div class="open">
+   <div><p class="label">Careers</p><h2>Work with us.</h2></div>
+   <p class="big">We are looking for people who care about music and can show it.</p>
+  </div>
+  <div class="rows">
+   <div class="row role">
+    <div><h3>Audio Engineer</h3><p class="about">Shape how Ugandan music sounds, from the recording to the finished master.</p></div>
+    <div>
+     <ul>
+      <li>Hands-on experience in recording, mixing or mastering</li>
+      <li>A good ear, and care for detail</li>
+      <li>A demonstrated interest in music</li>
+     </ul>
+     <a class="pill" href="#contact" data-topic="career_audio_engineer">Apply</a>
+    </div>
+   </div>
+   <div class="row role">
+    <div><h3>Lyrics Translator &amp; Cultural Interpreter</h3><p class="about">Help listeners understand the songs: turn lyrics in Luganda, Luo and other languages into English, keeping the meaning, the idiom and the feeling.</p></div>
+    <div>
+     <ul>
+      <li>Fluent in English and in Luganda, Luo or another language our artists sing in</li>
+      <li>Able to explain sayings and cultural references that do not translate word for word</li>
+      <li>A demonstrated interest in music</li>
+     </ul>
+     <a class="pill" href="#contact" data-topic="career_translator">Apply</a>
+    </div>
+   </div>
+   <div class="row role">
+    <div><h3>Content Creator</h3><p class="about">Tell the stories of the platform and its artists, in video, pictures and words that people want to share.</p></div>
+    <div>
+     <ul>
+      <li>You make content already: short video, photography, writing or social media</li>
+      <li>You understand what Ugandan audiences watch, read and share</li>
+      <li>A demonstrated interest in music</li>
+     </ul>
+     <a class="pill" href="#contact" data-topic="career_content_creator">Apply</a>
+    </div>
+   </div>
+  </div>
+  <p class="how">To apply, send us a short introduction, tell us how you have shown your interest in music, and add a link to a sample of your work.</p>
+ </div>
+</section>
+
+<section class="two" id="get">
+ <div class="purple">
+  <h2>I want to listen.</h2>
+  <p>The Blac Music app is coming to the App Store and Google Play. Sign in with your email, Apple or Google.</p>
+  <div class="acts"><a class="pill" href="#contact" data-topic="listening">Tell me when it&rsquo;s out</a></div>
+ </div>
+ <div class="ink">
+  <h2>I make music.</h2>
+  <p>Create your artist profile in the app, upload your songs and cover art, and schedule your release. Labels, write to us.</p>
+  <div class="acts"><a class="pill" href="#contact" data-topic="artist">Talk to us</a></div>
+ </div>
+</section>
+
+<section id="contact">
+ <div class="wrap part contact">
+  <div>
+   <p class="label">Contact</p>
+   <h2>Get in touch.</h2>
+   <p class="big">Ask a question, tell us what you need, or apply for a role.</p>{{if .Email}}
+   <p class="fine">You can also email <a href="mailto:{{.Email}}">{{.Email}}</a>.</p>{{end}}
+  </div>
+  <form id="inquiry" novalidate>
+   <label class="full">What is it about?
+    <select name="topic" required>{{range .Topics}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</select>
+   </label>
+   <label>Your name<input name="name" autocomplete="name" maxlength="100" required></label>
+   <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+   <label><span>Phone <em>optional</em></span><input name="phone" type="tel" autocomplete="tel" maxlength="30"></label>
+   <label><span>Link to your work <em>optional</em></span><input name="link" type="url" placeholder="https://" maxlength="500"></label>
+   <label class="full">Your message<textarea name="message" rows="6" maxlength="4000" required></textarea></label>
+   <p class="full hint" id="hint" hidden>Applying: tell us how you have shown your interest in music, and add a link to samples of your work.</p>
+   <div class="trap" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+   <div class="full send">
+    <button class="pill" type="submit" disabled>Send message</button>
+    <p id="result" role="status" aria-live="polite"></p>
+   </div>
+   <p class="full small">We use what you send only to answer you or consider your application. See our <a href="/privacy">Privacy Policy</a>.</p>
+   <noscript><p class="full">The form needs JavaScript.{{if .Email}} Email us instead.{{end}}</p></noscript>
+  </form>
+ </div>
+</section>
+
+<div class="wrap data">
+ <div class="row">
+  <h3>Your data and connected accounts</h3>
+  <div>
+   <p>Artists can optionally connect their YouTube channel so Blac Music can list their songs and prepare releases for them. {{if .AudioFetch}}We read information about your videos using read-only access, and, if you ask for it, we import the audio of the songs you pick from your own channel; you can always upload your own files instead, and disconnect at any time.{{else}}We only read information about your videos, using read-only access; you upload the audio yourself, and you can disconnect at any time.{{end}}</p>
+   <p>We use the information you give us, including what we receive from Apple, Google or YouTube when you choose to use them, only to run the service for you. We do not sell your data. Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.</p>
+  </div>
+ </div>
+</div>
+
+</main>
+
+<footer class="black">
+ <div class="wrap">
+  <p class="sign"><svg aria-hidden="true"><use href="#mark"/></svg><span>Blac <em>Music</em></span></p>
+  <div class="foot">
+   <a href="#listen">Listen</a><a href="#artists">Artists</a><a href="#languages">Languages</a><a href="#next">What&rsquo;s next</a><a href="#careers">Careers</a><a href="#contact" data-topic="general">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+   <span>&copy; {{.Operator}}</span>
+  </div>
+ </div>
+</footer>
+<script>
+(function () {
+  var form = document.getElementById('inquiry');
+  var topic = form.elements.topic, button = form.querySelector('button'), result = document.getElementById('result');
+  var hint = document.getElementById('hint');
+  function about() { hint.hidden = topic.value.indexOf('career') !== 0; }
+  function say(text, bad) { result.textContent = text; result.className = bad ? 'bad' : 'good'; }
+  document.querySelectorAll('[data-topic]').forEach(function (link) {
+    link.addEventListener('click', function () { topic.value = link.getAttribute('data-topic'); about(); say('', false); });
+  });
+  topic.addEventListener('change', about);
+  button.disabled = false;
+  about();
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var body = {};
+    ['topic', 'name', 'email', 'phone', 'link', 'message', 'website'].forEach(function (n) { body[n] = form.elements[n].value; });
+    button.disabled = true;
+    say('Sending...', false);
+    fetch('/v1/inquiries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (response) {
+        if (response.status === 201) {
+          var kept = topic.value;
+          form.reset();
+          topic.value = kept;
+          say('Thank you. Your message has reached us.', false);
+          return;
+        }
+        return response.json().then(function (data) {
+          say(data && data.error && data.error.message ? data.error.message : 'That did not go through. Please try again.', true);
+        });
+      })
+      .catch(function () { say('That did not go through. Check your connection and try again.', true); })
+      .then(function () { button.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

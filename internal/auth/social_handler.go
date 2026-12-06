@@ -15,7 +15,10 @@ type socialResponse struct {
 	Linked bool `json:"linked"`
 }
 
-func writeSocial(w http.ResponseWriter, res *SocialResult) {
+func (h *Handler) writeSocial(w http.ResponseWriter, r *http.Request, res *SocialResult) {
+	if res.IsNew { // the app that collects the new account is the one it was made on
+		h.svc.noteJoin(r, res.User.ID)
+	}
 	httpx.JSON(w, http.StatusOK, socialResponse{User: res.User, TokenPair: res.Pair, IsNewUser: res.IsNew, Linked: res.Linked})
 }
 
@@ -41,7 +44,7 @@ func (h *Handler) Apple(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	writeSocial(w, res)
+	h.writeSocial(w, r, res)
 }
 
 // GoogleStart handles POST /v1/auth/google/start {loginHint?} -> {authUrl}.
@@ -84,5 +87,5 @@ func (h *Handler) GoogleExchange(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	writeSocial(w, res)
+	h.writeSocial(w, r, res)
 }

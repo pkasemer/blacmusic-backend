@@ -1,7 +1,8 @@
-# Recommendations (hybrid-1)
+# Recommendations (hybrid-2)
 
 A hybrid ranker: what the listener said, what they did, what the catalogue says about each song, and how songs do with
-listeners as a whole. No collaborative filtering, no audio analysis, no models to train.
+listeners as a whole. No collaborative filtering, no models to train; the one thing taken from the audio is tempo.
+`hybrid-2` is `hybrid-1` plus tempo.
 
 Code: `internal/recommend`. Every weight and threshold: `config.go`. Change them together with `Version`.
 **They are starting values chosen by judgement, not fitted to data.** Tune them from the outcome report.
@@ -31,19 +32,32 @@ listening to their own music is ignored.
 Metadata rules: pending and rejected values do not count. Genre is the exception: the uploader's genre counts unless
 rejected, as do other genre links not rejected. Missing metadata never counts against a song.
 
+## Tempo (migration `0047_tempo.sql`)
+The worker estimates each song's beats a minute from its audio (`internal/media/tempo.go`: where notes start, and the
+speed at which that pattern best repeats) with a confidence from 0 to 1. One loop (`internal/worker/tempo.go`)
+measures new uploads within about half a minute and, once, every older song, one at a time. Below confidence .35, or
+with no beat, a song ranks as one without a tempo, which never counts against it.
+
+An estimate can be wrong, most often by half or double. The team can set a song's tempo (`GET|PUT
+/v1/admin/tracks/{id}/tempo`, audit `track.tempo_set` / `track.tempo_clear`); theirs counts until cleared.
+
+Comparing speeds: within about 4% they are the same, beyond about 16% unrelated; half or double counts .8 as much.
+To measure every song again after changing the estimator: `UPDATE tracks SET tempo_checked_at = NULL`.
+
 ## Ranking
 1. **Profile** (per request, not stored): affinity per artist and genre (-1..1) from behaviour, plus favourite and
    followed artists and chosen genres. The set-up choices weigh most while there is little behaviour. Language, region
-   and sound taste are also learned from verified metadata of songs enjoyed. No culture is worked out for a listener.
+   and sound taste are also learned from verified metadata of songs enjoyed, and the speeds they enjoy from tempo. No culture is worked out for a listener.
 2. **Candidates** (about 1,200 at most): the listener's artists, genres, languages and regions (the starting song's for
    a mix), popular, newest and a random handful. Never the listener's own music.
-3. **Score** = artist .28 + genre .20 (related genres .6) + language .20 + region .07 + sound .05 + popularity .08
+3. **Score** = artist .28 + genre .20 (related genres .6) + language .20 + region .07 + sound .05 + tempo .04 + popularity .08
    + finish-vs-skip ±.07 + newness .05; then +.08 liked/saved, +.06 on repeat; minus recently heard (.60 within a day,
    down to .08 within 14 days) and recent skips (.50 week, .25 month, .10 weak).
    Language: preferred 1.0 (secondary .6), understood .4 (.25), learned from listening up to .5.
 4. **Never offered:** a blocked song or artist (see below); unliked and not saved; or skipped 2+ times (3+ counting weak) in 90 days, never finished, not kept.
 5. **Mix:** a song with a genre gets only that genre or a related one. Without one: same artist, or shared verified
-   language, culture or region. Order = 55% likeness to the starting song + 45% the score above.
+   language, culture or region (tempo alone never puts a song in a mix). Likeness: genre .30, artist .25, language .20,
+   tempo .08, sound .07, culture .05, region .05. Order = 55% likeness to the starting song + 45% the score above.
 6. **Your sound:** only songs with something of the listener's; not saved, not heard 30 days, not offered 90 days.
 7. **Discovery places** (artists with no history, not favourite, not followed):
 
@@ -74,7 +88,7 @@ artist block covers songs where they are the main artist.
 |---|---|
 | `GET /v1/admin/users/{id}/recommendations?surface=your_sound\|mix&seed=` | what this listener would get, with reasons, score parts and the basis used. Records nothing |
 | `GET /v1/admin/recommendations/outcomes?days=14` | per surface, version and slot: suggested, listened, completed, skipped, kept |
-| `GET /v1/admin/recommendations/readiness` | songs with each kind of verified metadata; listeners with enough to go on |
+| `GET /v1/admin/recommendations/readiness` | songs with each kind of verified metadata, with a usable tempo and still to be measured; listeners with enough to go on |
 
 Compare `familiar` with `discovery`, and one version with the next. Suggested-but-not-listened is not a rejection (the
 list may not have been played that far). Listens are matched by surface only for apps sending `capture >= 2`; an old

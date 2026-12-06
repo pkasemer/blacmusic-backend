@@ -501,3 +501,54 @@ func TestProcessRefusesAFileBiggerThanDeclared(t *testing.T) {
 		t.Fatalf("err = %v, want InvalidMediaError", err)
 	}
 }
+
+func TestEverySongGetsItsTempoMeasured(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	rel := testutil.Release(t, e.pool, e.artistID, "Old Beats", "album", "public")
+	gone, _ := testutil.ReadyTrack(t, e.pool, e.uid, e.artistID, rel, "No file", 100, "public")
+	broken, _ := testutil.ReadyTrack(t, e.pool, e.uid, e.artistID, rel, "Not audio", 100, "public")
+	beats, _ := testutil.ReadyTrack(t, e.pool, e.uid, e.artistID, rel, "120 beats", 100, "public") // newest: measured first
+	m4a := filepath.Join(t.TempDir(), "medium.m4a")
+	// a low drum every half second: 120 a minute
+	if out, err := exec.Command("ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
+		"-i", `aevalsrc=0.8*sin(2*PI*90*t)*exp(-25*mod(t\,0.5)):d=30:s=44100`, "-c:a", "aac", "-b:a", "128k", m4a).CombinedOutput(); err != nil {
+		t.Fatalf("make rendition: %v\n%s", err, out)
+	}
+	data, _ := os.ReadFile(m4a)
+	e.blobs.Put("tracks/"+beats+"/medium.m4a", data)
+	e.blobs.Put("tracks/"+broken+"/medium.m4a", []byte("this is not audio"))
+
+	maint := NewMaintenance(e.pool, e.store, release.NewStore(e.pool, e.blobs, "http://api.test"), e.blobs, time.Hour, "ffmpeg")
+	state := func(id string) (bpm, confidence *float64, checked *time.Time) {
+		if err := e.pool.QueryRow(ctx, `SELECT tempo_bpm, tempo_confidence, tempo_checked_at FROM tracks WHERE id=$1`, id).
+			Scan(&bpm, &confidence, &checked); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	// a song to leave for later is passed over
+	if id, _, err := maint.TempoOne(ctx, []string{beats}); err != nil || id == beats {
+		t.Fatalf("skipped song = %q %v", id, err)
+	}
+	for i := 0; i < 10; i++ {
+		if _, _, err := maint.TempoOne(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		_, _, a := state(beats)
+		_, _, b := state(broken)
+		_, _, c := state(gone)
+		if a != nil && b != nil && c != nil {
+			break
+		}
+	}
+	bpm, confidence, checked := state(beats)
+	if checked == nil || bpm == nil || *bpm < 119 || *bpm > 121 || *confidence < 0.5 {
+		t.Fatalf("beats = %v %v %v", bpm, confidence, checked)
+	}
+	for _, id := range []string{broken, gone} {
+		if bpm, _, checked := state(id); bpm != nil || checked == nil {
+			t.Errorf("a song that cannot be measured is marked and left without a tempo: %v %v", bpm, checked)
+		}
+	}
+}

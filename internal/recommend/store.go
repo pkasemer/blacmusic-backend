@@ -22,7 +22,7 @@ type DB interface {
 var ErrNoSong = errors.New("recommend: no such song")
 
 const featureColumns = `f.track_id, f.artist_id, f.genre, f.genres, f.primary_languages, f.other_languages, f.regions,
-	f.cultures, f.attributes, f.released_at, COALESCE(s.listeners_7d, 0), COALESCE(s.listeners_30d, 0),
+	f.cultures, f.attributes, COALESCE(f.tempo_bpm, 0), f.tempo_confidence, f.released_at, COALESCE(s.listeners_7d, 0), COALESCE(s.listeners_30d, 0),
 	COALESCE(s.completes_90d, 0), COALESCE(s.skips_90d, 0), COALESCE(s.savers, 0)`
 
 const featureFrom = ` FROM rec_track_features f LEFT JOIN rec_track_stats s ON s.track_id = f.track_id`
@@ -36,10 +36,14 @@ func tracks(ctx context.Context, db DB, query string, args ...any) ([]Track, err
 	var out []Track
 	for rows.Next() {
 		var t Track
+		var tempoConfidence float64
 		if err := rows.Scan(&t.ID, &t.ArtistID, &t.Genre, &t.Genres, &t.PrimaryLanguages, &t.OtherLanguages, &t.Regions,
-			&t.Cultures, &t.Attributes, &t.Released, &t.Stats.Listeners7d, &t.Stats.Listeners30d,
+			&t.Cultures, &t.Attributes, &t.Tempo, &tempoConfidence, &t.Released, &t.Stats.Listeners7d, &t.Stats.Listeners30d,
 			&t.Stats.Completes90d, &t.Stats.Skips90d, &t.Stats.Savers); err != nil {
 			return nil, err
+		}
+		if tempoConfidence < MinTempoConfidence {
+			t.Tempo = 0
 		}
 		out = append(out, t)
 	}
@@ -188,7 +192,8 @@ func Candidates(ctx context.Context, db DB, userID string, p *Profile, seed *Tra
 		SELECT `+featureColumns+featureFrom+`
 		JOIN pool ON pool.track_id = f.track_id
 		WHERE f.artist_owner IS DISTINCT FROM $1::uuid
-		  AND NOT EXISTS (SELECT 1 FROM rec_blocked_tracks b WHERE b.track_id = f.track_id)`,
+		  AND NOT EXISTS (SELECT 1 FROM rec_blocked_tracks b WHERE b.track_id = f.track_id)
+		  AND NOT EXISTS (SELECT 1 FROM taste_exclusions e WHERE e.user_id = $1::uuid AND e.track_id = f.track_id)`,
 		userID, nonNil(artists), nonNil(genres), nonNil(languages), nonNil(regions), nonNil(cultures),
 		fromArtists, fromGenres, fromLanguage, fromPlace, fromPopular, fromNewest, fromAnywhere)
 }

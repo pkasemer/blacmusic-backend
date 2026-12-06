@@ -44,6 +44,45 @@ type userRow struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	// SignalsExcluded: what this account does is left out of what other listeners are offered
 	SignalsExcluded bool `json:"signalsExcluded"`
+	// JoinedOn is what the account was made on, null when the app did not say. Platforms is everything it is known to
+	// have been used on.
+	JoinedOn  *string  `json:"joinedOn"`
+	Platforms []string `json:"platforms"`
+}
+
+// platformColumns are JoinedOn and Platforms for the user u.
+const platformColumns = `NULLIF(u.signup_platform, ''),
+	ARRAY(SELECT platform FROM user_platforms p WHERE p.user_id = u.id
+	      UNION SELECT platform FROM push_tokens t WHERE t.user_id = u.id ORDER BY 1)`
+
+// userDevice is one platform an account is known on, and how: "app" is what the app said while signed in,
+// "notifications" a phone registered for them. Neither says what the account was made on.
+type userDevice struct {
+	Platform    string    `json:"platform"`
+	Source      string    `json:"source"`
+	DeviceName  string    `json:"deviceName"`
+	FirstSeenAt time.Time `json:"firstSeenAt"`
+	LastSeenAt  time.Time `json:"lastSeenAt"`
+}
+
+func (h *Handler) devices(ctx context.Context, userID string) ([]userDevice, error) {
+	rows, err := h.pool.Query(ctx, `
+		SELECT platform, 'app', '', first_seen, last_seen FROM user_platforms WHERE user_id::text = $1
+		UNION ALL SELECT platform, 'notifications', device_name, created_at, updated_at FROM push_tokens WHERE user_id::text = $1
+		ORDER BY 5 DESC, 1, 2 LIMIT 20`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []userDevice{}
+	for rows.Next() {
+		var d userDevice
+		if err := rows.Scan(&d.Platform, &d.Source, &d.DeviceName, &d.FirstSeenAt, &d.LastSeenAt); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 // GET /v1/admin/users?q=&role=&status=active|banned|unverified&sort=createdAt|email|displayName&order=asc|desc&limit=&offset=
@@ -91,7 +130,7 @@ func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT u.id::text, u.email, u.display_name, u.role, u.email_verified_at IS NOT NULL, u.banned_at IS NOT NULL,
 		       EXISTS (SELECT 1 FROM artists a WHERE a.owner_user_id = u.id), u.created_at,
-		       u.role = 'admin' OR u.signals_excluded_at IS NOT NULL
+		       u.role = 'admin' OR u.signals_excluded_at IS NOT NULL, `+platformColumns+`
 		FROM users u`+where+` ORDER BY `+col+` `+dir+`, u.id LIMIT $5 OFFSET $6`, append(args, limit, offset)...)
 	if err != nil {
 		reply(w, err)
@@ -101,7 +140,7 @@ func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	out := []userRow{}
 	for rows.Next() {
 		var u userRow
-		if err := rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.EmailVerified, &u.Banned, &u.HasArtist, &u.CreatedAt, &u.SignalsExcluded); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.EmailVerified, &u.Banned, &u.HasArtist, &u.CreatedAt, &u.SignalsExcluded, &u.JoinedOn, &u.Platforms); err != nil {
 			reply(w, err)
 			return
 		}
@@ -117,7 +156,9 @@ func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request) {
 type banInfo struct {
 	At     time.Time `json:"at"`
 	Reason string    `json:"reason"`
-	By     *struct {
+	// PublicReason is what the person is told on their appeal page; "" tells them no reason.
+	PublicReason string `json:"publicReason"`
+	By           *struct {
 		ID    string `json:"id"`
 		Email string `json:"email"`
 	} `json:"by"`
@@ -135,21 +176,22 @@ func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
 		Counts      map[string]int `json:"counts"`
 		LastSeenAt  *time.Time     `json:"lastSeenAt"`
 		PushEnabled bool           `json:"pushEnabled"`
+		Devices     []userDevice   `json:"devices"`
 	}
 	var avatarID *string
 	var bannedAt *time.Time
-	var banReason, bannedBy, bannedByEmail, hash string
+	var banReason, publicReason, bannedBy, bannedByEmail, hash string
 	var artistID, artistName string
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT u.id::text, u.email, u.display_name, u.role, u.email_verified_at IS NOT NULL, u.banned_at, u.created_at, u.avatar_image_id,
-		       u.ban_reason, COALESCE(u.banned_by::text, ''), COALESCE((SELECT email FROM users b WHERE b.id = u.banned_by), ''),
+		       u.ban_reason, u.ban_public_reason, COALESCE(u.banned_by::text, ''), COALESCE((SELECT email FROM users b WHERE b.id = u.banned_by), ''),
 		       u.password_hash, COALESCE(a.id, ''), COALESCE(a.name, ''),
 		       EXISTS (SELECT 1 FROM push_tokens p WHERE p.user_id = u.id),
 		       (SELECT max(created_at) FROM refresh_tokens t WHERE t.user_id = u.id),
-		       u.role = 'admin' OR u.signals_excluded_at IS NOT NULL
+		       u.role = 'admin' OR u.signals_excluded_at IS NOT NULL, `+platformColumns+`
 		FROM users u LEFT JOIN artists a ON a.owner_user_id = u.id WHERE u.id::text = $1`, id).
 		Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.EmailVerified, &bannedAt, &u.CreatedAt, &avatarID,
-			&banReason, &bannedBy, &bannedByEmail, &hash, &artistID, &artistName, &u.PushEnabled, &u.LastSeenAt, &u.SignalsExcluded)
+			&banReason, &publicReason, &bannedBy, &bannedByEmail, &hash, &artistID, &artistName, &u.PushEnabled, &u.LastSeenAt, &u.SignalsExcluded, &u.JoinedOn, &u.Platforms)
 	if err != nil {
 		reply(w, err)
 		return
@@ -158,7 +200,7 @@ func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
 	u.HasArtist = artistID != ""
 	u.AvatarURL = image.PersonURL(h.PublicURL, avatarID, "")
 	if bannedAt != nil {
-		u.Ban = &banInfo{At: *bannedAt, Reason: banReason}
+		u.Ban = &banInfo{At: *bannedAt, Reason: banReason, PublicReason: publicReason}
 		if bannedBy != "" {
 			u.Ban.By = &struct {
 				ID    string `json:"id"`
@@ -196,6 +238,10 @@ func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.Counts["playlists"], u.Counts["followedArtists"], u.Counts["savedItems"] = playlists, followed, saved
+	if u.Devices, err = h.devices(r.Context(), id); err != nil {
+		reply(w, err)
+		return
+	}
 	httpx.JSON(w, http.StatusOK, u)
 }
 
@@ -209,16 +255,22 @@ func lockUser(ctx context.Context, tx pgx.Tx, id string) (uuid, email, role stri
 	return
 }
 
-// POST /v1/admin/users/{id}/ban {reason}
+// POST /v1/admin/users/{id}/ban {reason, publicReason?}: reason is the team's own; only publicReason is shown to the person.
 func (h *Handler) banUser(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Reason string `json:"reason"`
+		Reason       string `json:"reason"`
+		PublicReason string `json:"publicReason"`
 	}
 	if err := decodeBody(w, r, &in, false); err != nil {
 		reply(w, err)
 		return
 	}
 	why, err := reason(in.Reason)
+	if err != nil {
+		reply(w, err)
+		return
+	}
+	public, err := optionalNote(in.PublicReason)
 	if err != nil {
 		reply(w, err)
 		return
@@ -244,11 +296,18 @@ func (h *Handler) banUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	admin := actorID(r)
-	if _, err := tx.Exec(ctx, `UPDATE users SET banned_at = now(), ban_reason = $2, banned_by = $3::uuid WHERE id = $1::uuid`, id, why, admin); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE users SET banned_at = now(), ban_reason = $2, banned_by = $3::uuid, ban_public_reason = $4 WHERE id = $1::uuid`,
+		id, why, admin, public); err != nil {
 		reply(w, err)
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL`, id); err != nil {
+		reply(w, err)
+		return
+	}
+	// notifications still waiting are dropped, not kept for later; nothing new is queued while the ban lasts
+	if _, err := tx.Exec(ctx, `UPDATE push_messages SET status = 'failed', error = 'account suspended', lease_until = NULL
+		WHERE user_id = $1::uuid AND status IN ('pending', 'sending')`, id); err != nil {
 		reply(w, err)
 		return
 	}
@@ -325,7 +384,7 @@ func (h *Handler) unbanUser(w http.ResponseWriter, r *http.Request) {
 		reply(w, errNotBanned)
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET banned_at = NULL, ban_reason = '', banned_by = NULL WHERE id = $1::uuid`, id); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE users SET banned_at = NULL, ban_reason = '', ban_public_reason = '', banned_by = NULL WHERE id = $1::uuid`, id); err != nil {
 		reply(w, err)
 		return
 	}

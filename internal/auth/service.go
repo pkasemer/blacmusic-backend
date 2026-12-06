@@ -198,42 +198,11 @@ func (s *Service) Authenticate(ctx context.Context, email, password string) (*Us
 		return nil, ErrInvalidCredentials
 	}
 	if banned { // said only after the password was right, so it tells nothing to someone guessing
-		return nil, ErrAccountBanned
+		return nil, &BannedError{u.ID}
 	}
 	u.HasPassword = true
 	u.AvatarURL = s.avatar(avatarID)
 	return u, nil
-}
-
-// Refresh rotates a refresh token: the old one is revoked atomically and a new
-// pair is issued.
-func (s *Service) Refresh(ctx context.Context, raw string) (*TokenPair, error) {
-	var userID string
-	err := s.pool.QueryRow(ctx, `
-		UPDATE refresh_tokens SET revoked_at = now()
-		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
-		RETURNING user_id`, HashRefresh(raw)).Scan(&userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrInvalidToken
-	}
-	if err != nil {
-		return nil, err
-	}
-	var banned bool
-	if err := s.pool.QueryRow(ctx, `SELECT banned_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&banned); err != nil {
-		return nil, err
-	}
-	if banned {
-		return nil, ErrAccountBanned
-	}
-	return s.issue(ctx, userID)
-}
-
-// Logout revokes a refresh token. Unknown tokens are ignored.
-func (s *Service) Logout(ctx context.Context, raw string) error {
-	_, err := s.pool.Exec(ctx,
-		`UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`, HashRefresh(raw))
-	return err
 }
 
 func (s *Service) Me(ctx context.Context, userID string) (*User, error) {
@@ -251,6 +220,13 @@ func (s *Service) Me(ctx context.Context, userID string) (*User, error) {
 }
 
 func (s *Service) issue(ctx context.Context, userID string) (*TokenPair, error) {
+	return s.issueIn(ctx, s.pool, userID, nil)
+}
+
+// issueIn makes a pair; replaces is the refresh token it is issued for, nil for a new session.
+func (s *Service) issueIn(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, userID string, replaces *string) (*TokenPair, error) {
 	access, exp, err := s.tokens.NewAccess(userID)
 	if err != nil {
 		return nil, err
@@ -259,9 +235,9 @@ func (s *Service) issue(ctx context.Context, userID string) (*TokenPair, error) 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO refresh_tokens(user_id, token_hash, expires_at) VALUES ($1,$2,$3)`,
-		userID, hash, time.Now().Add(s.refreshTTL)); err != nil {
+	if _, err := db.Exec(ctx,
+		`INSERT INTO refresh_tokens(user_id, token_hash, expires_at, parent_id) VALUES ($1,$2,$3,$4)`,
+		userID, hash, time.Now().Add(s.refreshTTL), replaces); err != nil {
 		return nil, err
 	}
 	return &TokenPair{AccessToken: access, ExpiresAt: exp.UTC(), RefreshToken: raw}, nil

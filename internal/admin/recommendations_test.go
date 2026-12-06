@@ -3,6 +3,7 @@ package admin
 import (
 	"testing"
 
+	"github.com/blacmusic/backend/internal/recommend"
 	"github.com/blacmusic/backend/internal/testutil"
 )
 
@@ -15,7 +16,7 @@ func TestLookingIntoRecommendations(t *testing.T) {
 	listener := testutil.User(t, f.h.pool, "user", true)
 
 	code, b := call(f.r, "GET", "/admin/users/"+listener+"/recommendations", f.adminT, nil)
-	if code != 200 || b["algorithm"] != "hybrid-1" || b["discoveryMode"] != "explore_more" || len(b["items"].([]any)) != 0 {
+	if code != 200 || b["algorithm"] != recommend.Version || b["discoveryMode"] != "explore_more" || len(b["items"].([]any)) != 0 {
 		t.Fatalf("nothing known = %d %v", code, b)
 	}
 	if code, b := call(f.r, "GET", "/admin/users/"+listener+"/recommendations?surface=mix&seed="+song, f.adminT, nil); code != 200 {

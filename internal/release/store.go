@@ -412,12 +412,17 @@ func (s *Store) ListByArtist(ctx context.Context, artistID, viewer, sort string,
 //
 //	typ: "album" (albums and EPs), "single" or "all"
 //	sort: "new" (most recently released first), "popular" (most saved by listeners) or "featured" (the albums and
-//	      EPs the team features, in the team's order)
+//	      EPs the team features: new picks first, then the others taking daily turns)
 //
 // Only public releases that have something to play are returned.
 func (s *Store) Browse(ctx context.Context, sort, typ string, limit, offset int) ([]*Release, error) {
 	order := "COALESCE(al.published_at, al.created_at) DESC, al.id"
 	only := ""
+	// the featured picks are put in today's order after they are read, so all of them are read
+	page, from := limit, offset
+	if sort == "featured" {
+		limit, offset = featuredMost, 0
+	}
 	switch sort {
 	case "featured":
 		order, only = "al.featured_position, al.id", " AND al.featured_position IS NOT NULL AND al.release_type = 'album'"
@@ -444,7 +449,11 @@ func (s *Store) Browse(ctx context.Context, sort, typ string, limit, offset int)
 	if err != nil {
 		return nil, err
 	}
-	return s.collect(rows, "")
+	list, err := s.collect(rows, "")
+	if err != nil || sort != "featured" {
+		return list, err
+	}
+	return s.todaysFeatured(ctx, list, page, from)
 }
 
 // ------------------------------------------------------------------- editing

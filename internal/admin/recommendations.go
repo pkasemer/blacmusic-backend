@@ -153,27 +153,29 @@ func (h *Handler) recommendationOutcomes(w http.ResponseWriter, r *http.Request)
 // GET /v1/admin/recommendations/readiness
 // How much there is to rank with: songs with each kind of verified metadata, and listeners with enough to go on.
 func (h *Handler) recommendationReadiness(w http.ResponseWriter, r *http.Request) {
-	var songs, genre, language, region, culture, sound, listeners, chose, withTen, excluded int
+	var songs, genre, language, region, culture, sound, tempo, tempoWaiting, listeners, chose, withTen, excluded int
 	err := h.pool.QueryRow(r.Context(), `
 		SELECT count(*), count(*) FILTER (WHERE genre <> '' OR cardinality(genres) > 0),
 		       count(*) FILTER (WHERE cardinality(primary_languages) + cardinality(other_languages) > 0),
 		       count(*) FILTER (WHERE cardinality(regions) > 0), count(*) FILTER (WHERE cardinality(cultures) > 0),
 		       count(*) FILTER (WHERE cardinality(attributes) > 0),
+		       count(*) FILTER (WHERE tempo_bpm IS NOT NULL AND tempo_confidence >= $1),
+		       (SELECT count(*) FROM rec_track_features f JOIN tracks t ON t.id = f.track_id WHERE t.tempo_checked_at IS NULL AND t.tempo_set_bpm IS NULL),
 		       (SELECT count(*) FROM users u WHERE NOT EXISTS (SELECT 1 FROM signal_excluded_users x WHERE x.id = u.id)),
 		       (SELECT count(*) FROM listener_preferences p WHERE cardinality(p.preferred_languages) + cardinality(p.genres) + cardinality(p.artist_ids) > 0
 		           AND NOT EXISTS (SELECT 1 FROM signal_excluded_users x WHERE x.id = p.user_id)),
 		       (SELECT count(*) FROM (SELECT user_id FROM signal_listens WHERE type = 'listen' AND at > now() - interval '180 days'
 		           GROUP BY user_id HAVING count(DISTINCT track_id) >= 10) x),
 		       (SELECT count(*) FROM signal_excluded_users)
-		FROM rec_track_features`).
-		Scan(&songs, &genre, &language, &region, &culture, &sound, &listeners, &chose, &withTen, &excluded)
+		FROM rec_track_features`, recommend.MinTempoConfidence).
+		Scan(&songs, &genre, &language, &region, &culture, &sound, &tempo, &tempoWaiting, &listeners, &chose, &withTen, &excluded)
 	if err != nil {
 		reply(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"algorithm": recommend.Version,
-		"songs":     map[string]int{"playable": songs, "withGenre": genre, "withVerifiedLanguage": language, "withVerifiedRegion": region, "withVerifiedCulture": culture, "withVerifiedSound": sound},
+		"songs":     map[string]int{"playable": songs, "withGenre": genre, "withVerifiedLanguage": language, "withVerifiedRegion": region, "withVerifiedCulture": culture, "withVerifiedSound": sound, "withTempo": tempo, "waitingForTempo": tempoWaiting},
 		"listeners": map[string]int{"counted": listeners, "withChoices": chose, "heardTenSongs": withTen, "leftOut": excluded},
 	})
 }

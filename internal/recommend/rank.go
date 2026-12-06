@@ -96,6 +96,13 @@ func likeness(seed, t Track) (float64, []string) {
 	add(shared(seed.Cultures, t.Cultures), simCulture, "same_culture")
 	add(shared(seed.Regions, t.Regions), simRegion, "same_region")
 	add(shared(seed.Attributes, t.Attributes), simSound, "same_sound")
+	// a speed a little like the start's adds a little, but is only worth saying when it is close
+	if x := tempoCloseness(seed.Tempo, t.Tempo); x > 0 {
+		v += x * simTempo
+		if x >= 0.5 {
+			why = append(why, "similar_tempo")
+		}
+	}
 	return v, why
 }
 
@@ -181,6 +188,8 @@ func Rank(p *Profile, candidates []Track, req Request, now time.Time) []Pick {
 		part("region", wRegion*region, regionWhy, 0.01)
 		sound := p.soundMatch(t)
 		part("sound", wSound*sound, "similar_sound", 0.01)
+		// tempo alone is not a reason a song is for someone, so it is no part of "match" below
+		part("tempo", wTempo*p.tempoMatch(t), "tempo_you_play", wTempo/2)
 
 		popularity := math.Log1p(float64(t.Stats.Listeners30d+t.Stats.Listeners7d)) / math.Log1p(float64(most))
 		part("popularity", popularityWeight*popularity, "popular_now", 0.04)
@@ -217,7 +226,7 @@ func Rank(p *Profile, candidates []Track, req Request, now time.Time) []Pick {
 			}
 		}
 		total := 0.0
-		for _, name := range []string{"artist", "genre", "language", "region", "sound", "popularity", "quality", "fresh", "kept", "on_repeat", "heard_lately", "skipped_lately"} {
+		for _, name := range []string{"artist", "genre", "language", "region", "sound", "tempo", "popularity", "quality", "fresh", "kept", "on_repeat", "heard_lately", "skipped_lately"} {
 			total += parts[name]
 		}
 		match := math.Max(math.Max(genre, language), math.Max(region, sound))

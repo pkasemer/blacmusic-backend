@@ -103,7 +103,8 @@ func (s *Sender) claim(ctx context.Context) ([]pending, error) {
 		UPDATE push_messages SET status = 'sending', lease_until = now() + make_interval(secs => $1), attempts = attempts + 1
 		WHERE id IN (
 			SELECT id FROM push_messages
-			WHERE (status = 'pending' AND next_attempt_at <= now()) OR (status = 'sending' AND lease_until < now())
+			WHERE ((status = 'pending' AND next_attempt_at <= now()) OR (status = 'sending' AND lease_until < now()))
+			  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = push_messages.user_id AND u.banned_at IS NOT NULL)
 			ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $2)
 		RETURNING id, token, title, body, data, attempts`, leaseFor.Seconds(), batchSize)
 	if err != nil {

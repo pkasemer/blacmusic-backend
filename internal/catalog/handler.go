@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -18,6 +19,7 @@ import (
 	genrelist "github.com/blacmusic/backend/internal/genre"
 	"github.com/blacmusic/backend/internal/httpx"
 	"github.com/blacmusic/backend/internal/image"
+	"github.com/blacmusic/backend/internal/rotate"
 	"github.com/blacmusic/backend/internal/source"
 	"github.com/blacmusic/backend/internal/trackview"
 )
@@ -240,48 +242,63 @@ const publicRelease = `al.artist_id = a.id AND al.visibility = 'public'
 //
 //	GET /v1/browse/artists?sort=featured|new&limit=&offset=
 //
-// "featured": verified artists first, then the most followed, then the newest
-// account. "new": the artist whose latest release went live most recently first.
+// "featured": a line-up that changes daily, verified artists first (see
+// arrangeArtists). "new": the artist whose latest release went live most recently first.
 func (h *Handler) BrowseArtists(w http.ResponseWriter, r *http.Request) {
-	var order string
+	order, featured := "a.id", false
+	limit, offset := intParam(r, "limit", 20, 1, 50), intParam(r, "offset", 0, 0, 10000)
+	now := time.Now()
 	switch r.URL.Query().Get("sort") {
 	case "", "featured":
-		order = "(a.verification = 'verified') DESC, (SELECT count(*) FROM signal_follows l WHERE l.artist_id = a.id) DESC, a.created_at DESC, a.id"
+		featured = true
 	case "new":
 		order = `(SELECT max(al.published_at) FROM albums al WHERE ` + publicRelease + `) DESC NULLS LAST, a.created_at DESC, a.id`
 	default:
 		httpx.Error(w, http.StatusBadRequest, "bad_request", "sort must be featured or new")
 		return
 	}
+	queryLimit, queryOffset := limit, offset
+	if featured { // arranged here, so all are read
+		queryLimit, queryOffset = 100000, 0
+	}
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT a.id, a.name, COALESCE(u.avatar_image_id, a.avatar_image_id), COALESCE(a.image_url, ''), a.verification = 'verified',
 		       (SELECT count(*) FROM library_artists l WHERE l.artist_id = a.id) AS followers,
-		       (SELECT count(*) FROM albums al WHERE `+publicRelease+`) AS releases
+		       (SELECT count(*) FROM albums al WHERE `+publicRelease+`) AS releases,
+		       (SELECT max(COALESCE(al.published_at, al.created_at)) FROM albums al WHERE `+publicRelease+`),
+		       (SELECT count(DISTINCT p.user_id) FROM signal_plays p
+		        WHERE $3 AND p.artist_id = a.id AND p.at >= $4::timestamptz - interval '7 days' AND p.at < $4)
 		FROM artists a LEFT JOIN users u ON u.id = a.owner_user_id
 		WHERE a.banned_at IS NULL AND EXISTS (SELECT 1 FROM albums al WHERE `+publicRelease+`)
 		ORDER BY `+order+`
-		LIMIT $1 OFFSET $2`, intParam(r, "limit", 20, 1, 50), intParam(r, "offset", 0, 0, 10000))
+		LIMIT $1 OFFSET $2`, queryLimit, queryOffset, featured, rotate.DayStart(now))
 	if err != nil {
 		internalError(w, "browse artists", err)
 		return
 	}
 	defer rows.Close()
-	artists := []browsedArtist{}
+	artists, all := []browsedArtist{}, []featuredArtist{}
 	for rows.Next() {
 		var a browsedArtist
 		var avatarID *string
 		var legacy string
-		if err := rows.Scan(&a.ID, &a.Name, &avatarID, &legacy, &a.Verified, &a.FollowerCount, &a.ReleaseCount); err != nil {
+		var f featuredArtist
+		if err := rows.Scan(&a.ID, &a.Name, &avatarID, &legacy, &a.Verified, &a.FollowerCount, &a.ReleaseCount, &f.released, &f.listeners); err != nil {
 			internalError(w, "browse artists", err)
 			return
 		}
 		a.ImageURL = image.PersonURL(h.publicURL, avatarID, legacy)
 		a.ImageLargeURL = image.PersonLargeURL(h.publicURL, avatarID)
 		artists = append(artists, a)
+		f.artist = a
+		all = append(all, f)
 	}
 	if err := rows.Err(); err != nil {
 		internalError(w, "browse artists", err)
 		return
+	}
+	if featured {
+		artists = rotate.Page(arrangeArtists(all, now), limit, offset)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"artists": artists})
 }

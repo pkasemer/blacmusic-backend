@@ -5,6 +5,7 @@ package legal
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"html/template"
 	"log/slog"
@@ -12,7 +13,7 @@ import (
 )
 
 // Updated is the date shown on both pages. Change it whenever the wording changes.
-const Updated = "27 November 2026"
+const Updated = "5 December 2026"
 
 //go:embed privacy.html
 var privacyHTML string
@@ -20,15 +21,12 @@ var privacyHTML string
 //go:embed terms.html
 var termsHTML string
 
-//go:embed home.html
-var homeHTML string
-
 const layout = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if eq .Title "Blac Music"}}Blac Music{{else}}{{.Title}} - Blac Music{{end}}</title>
+<title>{{.Title}} - Blac Music</title>
 <meta name="robots" content="index,follow">
 <style>
 :root{--bg:#fff;--fg:#1d1d1f;--muted:#6b6b72;--line:#e4e4e8;--link:#6a3df0}
@@ -57,19 +55,25 @@ footer{padding-top:24px;padding-bottom:40px;color:var(--muted);font-size:14px;bo
 </body>
 </html>`
 
-// Handler serves the two pages.
+// Handler serves the public pages.
 type Handler struct {
-	home, privacy, terms []byte
+	privacy, terms []byte
+	landing        *homePage
+
+	// Live reads what the home page shows from the catalogue (set by the server; may be nil).
+	Live func(context.Context) (Live, error)
+	// FreeStorageGB is the free storage every artist starts with (set by the server; 0 leaves it unsaid).
+	FreeStorageGB int
 }
 
-// New renders both pages once. operator is the name that runs the service,
+// New renders the privacy policy and the terms once, and prepares the home page. operator is the name that runs the service,
 // siteURL the public base URL and email the contact address (may be empty). audioFetch says
 // whether the server may fetch the audio of an artist's own YouTube videos: the texts describe
 // exactly what the service does, so they change with it.
 func New(operator, siteURL, email string, audioFetch bool) (*Handler, error) {
 	h := &Handler{}
 	var err error
-	if h.home, err = render("Blac Music", homeHTML, operator, siteURL, email, audioFetch); err != nil {
+	if h.landing, err = newHome(operator, siteURL, email, audioFetch); err != nil {
 		return nil, err
 	}
 	if h.privacy, err = render("Privacy Policy", privacyHTML, operator, siteURL, email, audioFetch); err != nil {
@@ -102,25 +106,17 @@ func render(title, body, operator, siteURL, email string, audioFetch bool) ([]by
 	return out.Bytes(), err
 }
 
-func serve(page []byte) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if _, err := w.Write(page); err != nil {
-			slog.Debug("legal page write", "err", err)
-		}
+func write(w http.ResponseWriter, page []byte, cache string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", cache)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if _, err := w.Write(page); err != nil {
+		slog.Debug("legal page write", "err", err)
 	}
 }
 
-// Home serves GET / : a short public page that says what Blac Music is. Google asks for
-// a home page that describes the app and links to the privacy policy.
-func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
-		http.NotFound(w, r)
-		return
-	}
-	serve(h.home)(w, r)
+func serve(page []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { write(w, page, "public, max-age=3600") }
 }
 
 // Privacy serves GET /privacy.

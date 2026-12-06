@@ -22,6 +22,8 @@ import (
 // Administrators only for now: these routes sit behind requireAdmin like the rest of this package. When catalogue
 // managers and reviewers get roles, this group is where their check goes.
 func (h *Handler) metadataRoutes(r chi.Router) {
+	r.Get("/tracks/{id}/tempo", h.getTempo)
+	r.Put("/tracks/{id}/tempo", h.putTempo)
 	r.Get("/taxonomy", h.taxonomy)
 	r.Post("/taxonomy/{kind}", h.createTerm)
 	r.Patch("/taxonomy/{kind}/{id}", h.updateTerm)

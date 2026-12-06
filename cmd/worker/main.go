@@ -23,6 +23,7 @@ import (
 	"github.com/blacmusic/backend/internal/recommend"
 	"github.com/blacmusic/backend/internal/release"
 	"github.com/blacmusic/backend/internal/storage"
+	"github.com/blacmusic/backend/internal/sweeper"
 	"github.com/blacmusic/backend/internal/sysmetrics"
 	"github.com/blacmusic/backend/internal/transfer"
 	"github.com/blacmusic/backend/internal/upload"
@@ -111,7 +112,8 @@ func run() error {
 	}
 	// bulk imports get a release store without publish hooks: they send no mail
 	imports := importer.NewRunner(pool, store, release.NewStore(pool, store, cfg.PublicAPIURL), uploads)
-	wg.Add(10)
+	wg.Add(12)
+	go func() { defer wg.Done(); sweeper.Run(ctx, pool, cfg.FFmpegPath, cfg.FFprobePath) }()
 	go func() { defer wg.Done(); recommend.Run(ctx, pool) }()                    // song statistics the recommendation engine ranks with
 	go func() { defer wg.Done(); sysmetrics.NewSampler(pool, store).Run(ctx) }() // readings for the admin site's server page
 	go func() { defer wg.Done(); imports.Run(ctx) }()
@@ -135,6 +137,7 @@ func run() error {
 	go func() { defer wg.Done(); emailer.Run(ctx) }()
 	go func() { defer wg.Done(); transfers.Run(ctx) }()
 	go func() { defer wg.Done(); maint.Run(ctx) }()
+	go func() { defer wg.Done(); maint.RunTempo(ctx) }() // every song's beats a minute, new and old
 	go func() { defer wg.Done(); w.Run(ctx) }()
 	go func() { defer wg.Done(); refresher.Run(ctx) }()
 	wg.Wait()

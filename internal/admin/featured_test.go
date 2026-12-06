@@ -4,7 +4,9 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/blacmusic/backend/internal/rotate"
 	"github.com/blacmusic/backend/internal/testutil"
 )
 
@@ -55,8 +57,8 @@ func TestFeaturedReleases(t *testing.T) {
 	if code, _ := set("PUT", "alb_nothing"); code != 404 {
 		t.Fatalf("unknown = %d", code)
 	}
-	if got := shown(); !slices.Equal(got, []string{first, second}) {
-		t.Fatalf("shown = %v (a draft is hidden)", got)
+	if got := shown(); !slices.Equal(got, []string{second, first}) {
+		t.Fatalf("shown = %v (the newest pick first, a draft hidden)", got)
 	}
 
 	order := func(ids ...string) int {
@@ -69,8 +71,10 @@ func TestFeaturedReleases(t *testing.T) {
 	if code := order(second, hidden, first); code != 204 {
 		t.Fatalf("order = %d", code)
 	}
-	if got := shown(); !slices.Equal(got, []string{second, first}) {
-		t.Fatalf("reordered = %v", got)
+	// once they are no longer new, the picks take daily turns in the team's order
+	w.exec(`UPDATE albums SET featured_at = now() - interval '3 days' WHERE featured_position IS NOT NULL`)
+	if got, want := shown(), rotate.Turn([]string{second, first}, rotate.Day(time.Now())); !slices.Equal(got, want) {
+		t.Fatalf("reordered = %v, want %v", got, want)
 	}
 	code, b := call(w.r, "GET", "/admin/releases?featured=true", w.adminT, nil)
 	var listed []string

@@ -17,6 +17,7 @@ type Track struct {
 	Regions          []string
 	Cultures         []string
 	Attributes       []string // "mood:happy", "energy:high", ...
+	Tempo            float64  // beats a minute; 0 when unknown or too unclear to count
 	Released         time.Time
 	Stats            Stats
 }
@@ -106,7 +107,8 @@ type Profile struct {
 	heardLanguage map[string]float64 // share of what they enjoy, 0..1
 	heardRegion   map[string]float64
 	sound         map[string]float64
-	strength      float64 // how much behaviour there is to go on
+	tempos        []tempoShare // the speeds of what they enjoy
+	strength      float64      // how much behaviour there is to go on
 }
 
 func set(ids []string) map[string]bool {
@@ -139,6 +141,7 @@ func NewProfile(s Stated, history map[string]History, songs map[string]Track) *P
 	}
 	byArtist, byGenre := map[string]float64{}, map[string]float64{}
 	enjoyed := 0.0
+	tempos := map[int]float64{}
 	ids := make([]string, 0, len(history))
 	for id := range history {
 		ids = append(ids, id)
@@ -168,7 +171,11 @@ func NewProfile(s Stated, history map[string]History, songs map[string]Track) *P
 		for _, a := range t.Attributes {
 			p.sound[a] += e
 		}
+		if t.Tempo > 0 {
+			tempos[tempoBin(t.Tempo)] += e
+		}
 	}
+	p.tempos = tempoShares(tempos)
 	for _, m := range []map[string]float64{p.heardLanguage, p.heardRegion, p.sound} {
 		for k := range m {
 			// a few listens are not yet a taste
